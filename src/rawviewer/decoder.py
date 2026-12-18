@@ -52,6 +52,7 @@ class PreviewResult:
     preview_height: int
     elapsed_ms: float
     has_embedded_thumb: bool = False
+    requested_source: str = ""  # cache key mode requested: raw | embedded | file
     jpeg_bytes: bytes | None = None
     hist: object | None = None      # (r, g, b) normalized float32 arrays, 64 bins
     hist_mode: str = ""            # "RAW" (sensor data) or "RGB" (preview pixels)
@@ -256,6 +257,7 @@ def decode_preview(
     Ordinary images: the file itself (downscaled for on-screen display if huge).
     """
     path = str(path)
+    requested_source = source
     t0 = time.perf_counter()
     hist = None
     hist_mode = ""
@@ -350,6 +352,7 @@ def decode_preview(
         preview_height=qimg.height(),
         elapsed_ms=elapsed,
         has_embedded_thumb=has_embedded,
+        requested_source=requested_source,
         jpeg_bytes=jpeg_bytes,
         hist=hist,
         hist_mode=hist_mode,

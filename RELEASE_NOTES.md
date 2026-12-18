@@ -5,9 +5,10 @@ Windows. **No activation, no trial timer, no accounts, no network code.**
 
 ## Downloads
 
-- `RawViewer-1.0.0-win64.zip` (~54 MB) — self-contained Windows x64 build.
+- `RawViewer-1.0.0-win64.zip` (~57 MB) — self-contained Windows x64 build.
   Extract it and run `RawViewer.exe` from inside the folder. Python is **not**
   required. Keep the whole folder (the `_internal\` subfolder holds Qt/LibRaw).
+- `SHA256SUMS.txt` — checksum for verifying the downloaded zip.
 
 ## Highlights
 
@@ -18,11 +19,13 @@ Windows. **No activation, no trial timer, no accounts, no network code.**
 - **Filters & sort**: All photos, All RAW (sensor RAW + TIFF), star
   thresholds, picked/rejected/unflagged; sort by name, date, size or rating.
 - **Loupe**: fit / actual-pixel zoom (`Z`, double-click, wheel at cursor),
-  drag-pan, camera HUD, `H` to hide.
+  drag-pan, camera HUD, `H` to hide. Zoom/pan and slider settings are
+  remembered per photo for the session, and adjusted previews are cached so
+  revisiting a photo is instant.
 - **RAW analysis**: real sensor-RAW histogram (`B`) and over/under-exposure
   clipping warnings (`C`) with clipped-pixel percentages.
 - **Adjustments** (`E`): exposure, highlights, temperature, tint, shadows —
-  applied live and to single-file export.
+  applied live and to single-file export, with per-photo session memory.
 - **Preview source** (`Y`): RAW render ⇄ embedded JPEG preview.
 - **Full render on demand** (`R`): upgrade the current preview to a
   full-resolution LibRaw render (remembered per photo for the session).
@@ -49,8 +52,10 @@ A `SHA256SUMS.txt` is attached to this release.
 Get-FileHash .\RawViewer-1.0.0-win64.zip -Algorithm SHA256
 ```
 
+Expected (`SHA256SUMS.txt`):
+
 ```
-SHA256  RawViewer-1.0.0-win64.zip
+5b7902da7247aab0767e0dbf05241de9d9f7bbf9754f34aa8bddbd88505c6f40  RawViewer-1.0.0-win64.zip
 ```
 
 ## Requirements
@@ -60,5 +65,7 @@ SHA256  RawViewer-1.0.0-win64.zip
 
 ## License
 
-MIT. Bundled third-party components keep their own licenses: LibRaw
-(LGPLv2.1/CDDL), Qt/PySide6 (LGPL), Pillow/libjpeg.
+RawViewer is released under the MIT License. Bundled third-party components
+keep their own licenses: LibRaw (LGPLv2.1/CDDL), Qt/PySide6 (LGPL-3.0),
+rawpy and Pillow (MIT-style), NumPy and ExifRead (BSD-3-Clause). `LICENSE` and
+`THIRD_PARTY_LICENSES.md` are included in the zip and in the repository.

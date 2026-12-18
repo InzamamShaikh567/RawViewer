@@ -62,7 +62,7 @@ a half-size LibRaw render.
 ## Download (Windows x64)
 
 Grab the latest `RawViewer-1.0.0-win64.zip` from the
-[Releases](https://github.com/InzamamShaikh567/RawViewer/releases) page. You do **not**
+[Releases](https://github.com/YOUR-USER/RawViewer/releases) page. You do **not**
 need Python — the archive contains the full app:
 
 1. Right-click the downloaded `.zip` → **Extract All…**
@@ -70,7 +70,8 @@ need Python — the archive contains the full app:
 
 > **Keep the whole folder.** `RawViewer.exe` is only a small launcher; the Qt,
 > LibRaw and Pillow libraries live in the `_internal\` subfolder next to it.
-> Copying the exe out on its own will not work.
+> Copying the exe out on its own will not work. The folder also contains
+> `LICENSE` and `THIRD_PARTY_LICENSES.md`.
 
 ### "Windows protected your PC" / SmartScreen
 
@@ -87,8 +88,8 @@ false positive for unsigned/new binaries. You can always build from source
 
 ### Verify the download (optional)
 
-Every release publishes a `SHA256SUMS.txt`. To confirm the zip you downloaded
-is the one we built, in PowerShell:
+Every release publishes `SHA256SUMS.txt` alongside the zip. To confirm the zip
+you downloaded is the one we built, in PowerShell:
 
 ```powershell
 Get-FileHash .\RawViewer-1.0.0-win64.zip -Algorithm SHA256

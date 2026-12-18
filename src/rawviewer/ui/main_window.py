@@ -870,8 +870,15 @@ class MainWindow(QMainWindow):
         self.workers.request_full(path, self._gen)
 
     def _on_preview_ready(self, path: str, gen: int, result: PreviewResult) -> None:
-        mode = {"embedded-jpeg": "embedded", "embedded-bitmap": "embedded",
-                "render-half": "raw", "file": "file"}.get(result.source, "raw")
+        # Cache under the source that was requested, not the one actually
+        # decoded: a DNG without an embedded JPEG falls back to a half-size
+        # render when "embedded" was requested. Keying by the fallback source
+        # would leave the embedded request pending and the viewer loading
+        # forever.
+        mode = getattr(result, "requested_source", "") or {
+            "embedded-jpeg": "embedded", "embedded-bitmap": "embedded",
+            "render-half": "raw", "file": "file",
+        }.get(result.source, "raw")
         key = (path, mode)
         self._pending_preview.discard(key)
         if gen != self._gen:
@@ -1224,6 +1231,11 @@ class MainWindow(QMainWindow):
         self.settings.setValue("preview/source", self._preview_source)
         label = "RAW render" if self._preview_source == "raw" else "embedded preview"
         self._toast(f"Preview source: {label}", "info")
+        # A full-resolution render is always sensor-derived RAW and would
+        # otherwise immediately re-cover the newly selected preview source.
+        # Leave it (and forget the R choice for this photo) so the switch from
+        # RAW to embedded is actually visible.
+        self._full_paths.discard(self.current_path)
         self._ensure_preview_for_current()
 
     def _toggle_fullscreen(self) -> None:

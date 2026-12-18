@@ -42,14 +42,22 @@ def test_elided_label_elides_to_available_width(qapp):
     lbl.close()
 
 
-def test_open_path_file_opens_loupe_but_folder_opens_grid(qapp, tmp_path, monkeypatch):
+def _isolate_settings(monkeypatch, tmp_path):
+    """Keep QSettings inside tmp_path instead of the real Windows registry."""
     from PySide6.QtCore import QSettings
 
+    import rawviewer.ui.main_window as mw
+
+    ini = str(tmp_path / "settings.ini")
+    monkeypatch.setattr(
+        mw, "QSettings", lambda *a, **k: QSettings(ini, QSettings.Format.IniFormat)
+    )
+
+
+def test_open_path_file_opens_loupe_but_folder_opens_grid(qapp, tmp_path, monkeypatch):
     from rawviewer.ui.main_window import MainWindow
 
-    # Keep the real user settings untouched.
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
+    _isolate_settings(monkeypatch, tmp_path)
 
     a = tmp_path / "a.dng"
     b = tmp_path / "b.dng"
@@ -102,12 +110,9 @@ def _stubbed_window(tmp_path, monkeypatch):
     paths. Tests drive _on_full_ready/_on_full_failed directly with a dummy
     QImage instead of running LibRaw.
     """
-    from PySide6.QtCore import QSettings
-
     from rawviewer.ui.main_window import MainWindow
 
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
+    _isolate_settings(monkeypatch, tmp_path)
 
     for name in ("a.dng", "b.dng"):
         (tmp_path / name).write_bytes(b"")
@@ -129,7 +134,7 @@ def _dummy_image():
     return QImage(4, 4, QImage.Format.Format_RGB888)
 
 
-def _preview(w, h):
+def _preview(w, h, source="render-half", requested_source=""):
     from PySide6.QtGui import QImage
 
     from rawviewer.decoder import PreviewResult
@@ -137,7 +142,8 @@ def _preview(w, h):
     img = QImage(w, h, QImage.Format.Format_RGB888)
     img.fill(0)
     return PreviewResult(
-        image=img, source="render-half",
+        image=img, source=source,
+        requested_source=requested_source,
         preview_width=w, preview_height=h, native_width=w * 2,
         native_height=h * 2, elapsed_ms=1.0, hist=None, hist_mode="",
         clip_hi=0.0, clip_lo=0.0,
@@ -505,13 +511,91 @@ def test_full_render_intent_survives_cache_eviction_and_folder_switch(qapp, tmp_
         win2.close()
 
 
-def test_topbar_left_controls_uniform_height_and_raw_filter(qapp, tmp_path):
-    from PySide6.QtCore import QSettings
+def test_embedded_preview_fallback_does_not_stick_loading(qapp, tmp_path, monkeypatch):
+    """A DNG with no embedded JPEG falls back to a half render while the
+    embedded source was requested; it must still display and leave loading."""
+    win, _ = _stubbed_window(tmp_path, monkeypatch)
+    a = str(tmp_path / "a.dng")
+    try:
+        win.open_path(a)
+        qapp.processEvents()
+        win._on_preview_ready(a, win._gen, _preview(1600, 1200))
+        qapp.processEvents()
 
+        win._toggle_preview_source()  # raw -> embedded
+        assert win._preview_source == "embedded"
+        assert (a, "embedded") in win._pending_preview
+
+        # Decoder falls back to the half render for this embedded request.
+        win._on_preview_ready(
+            a, win._gen,
+            _preview(800, 600, source="render-half", requested_source="embedded"),
+        )
+        qapp.processEvents()
+        assert (a, "embedded") not in win._pending_preview
+        assert (a, "embedded") in win._preview_cache
+        assert win.viewer._loading is False
+        assert win.viewer.has_image()
+        assert win._current_preview is not None
+        assert win._current_preview.source == "render-half"
+        assert "half-size render" in win.viewer._status_chip
+
+        # Revisiting the photo uses the cached fallback (no new pending load).
+        win._step(1)
+        win._step(-1)
+        qapp.processEvents()
+        assert (a, "embedded") not in win._pending_preview
+        assert win.viewer._loading is False
+        assert win.viewer.has_image()
+    finally:
+        win.close()
+
+
+def test_preview_source_toggle_exits_full_render(qapp, tmp_path, monkeypatch):
+    """Y must switch RAW <-> embedded even while a full render is displayed."""
+    win, full_calls = _stubbed_window(tmp_path, monkeypatch)
+    a = str(tmp_path / "a.dng")
+    try:
+        win.open_path(a)
+        qapp.processEvents()
+        win._on_preview_ready(a, win._gen, _preview(1600, 1200))
+        qapp.processEvents()
+
+        # Show a full-resolution render.
+        win._toggle_full_render()
+        win._on_full_ready(a, win._gen, _dummy_image(), 20.0)
+        qapp.processEvents()
+        assert a in win._full_paths
+        assert win.viewer._status_chip.startswith("full LibRaw render")
+
+        # Y while on full render: leaves full render and opens the embedded
+        # preview path (the full render must not cover it when it arrives).
+        win._toggle_preview_source()
+        assert win._preview_source == "embedded"
+        assert a not in win._full_paths
+        qapp.processEvents()
+        win._on_preview_ready(a, win._gen, _preview(800, 600, source="embedded-jpeg"))
+        qapp.processEvents()
+        assert win._current_preview is not None
+        assert win._current_preview.source == "embedded-jpeg"
+        assert not win.viewer._status_chip.startswith("full LibRaw render")
+        assert "embedded preview" in win.viewer._status_chip
+        # The full render was left, not re-requested.
+        assert full_calls == [a]
+
+        # Y again from the embedded preview returns to the half RAW render.
+        win._toggle_preview_source()
+        assert win._preview_source == "raw"
+        assert a not in win._full_paths
+        assert not win.viewer._status_chip.startswith("full LibRaw render")
+    finally:
+        win.close()
+
+
+def test_topbar_left_controls_uniform_height_and_raw_filter(qapp, tmp_path, monkeypatch):
     from rawviewer.ui.main_window import MainWindow
 
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
+    _isolate_settings(monkeypatch, tmp_path)
 
     win = MainWindow()
     try:

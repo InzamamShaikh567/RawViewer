@@ -24,10 +24,17 @@ def test_make_thumbnail(request, which, nef_sample, dng_sample):
 def test_preview_embedded_nef(nef_sample):
     res = decoder.decode_preview(nef_sample, source="embedded")
     assert res.source == "embedded-jpeg"
+    assert res.requested_source == "embedded"
     assert res.has_embedded_thumb
     assert res.native_width > 0 and res.native_height > 0
     assert max(res.preview_width, res.preview_height) <= 3200
     assert res.elapsed_ms < 1500
+
+
+def test_embedded_request_dng_falls_back_with_requested_key(dng_sample):
+    res = decoder.decode_preview(dng_sample, source="embedded")
+    assert res.source == "render-half"
+    assert res.requested_source == "embedded"
 
 
 def test_raw_histogram_dng(dng_sample):
