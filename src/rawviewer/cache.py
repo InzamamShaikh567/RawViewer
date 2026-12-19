@@ -14,6 +14,7 @@ from pathlib import Path
 from PySide6.QtGui import QImage
 
 from . import config
+from .decoder import QT_IMAGE_LOCK
 
 
 def cache_key(path: str, mtime: float, size: int) -> str:
@@ -34,7 +35,8 @@ def load_thumb(key: str) -> QImage | None:
         return None
     if not data:
         return None
-    img = QImage.fromData(data)
+    with QT_IMAGE_LOCK:
+        img = QImage.fromData(data)
     return img if not img.isNull() else None
 
 

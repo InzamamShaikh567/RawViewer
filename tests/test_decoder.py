@@ -124,6 +124,54 @@ def test_export_dng_half_and_resize(dng_sample, tmp_path):
     assert max(res.width, res.height) == 1024
 
 
+def test_qt_image_reads_share_serialization_lock(tmp_path):
+    """Qt image-reader calls from workers must be serialized.
+
+    Running QImageReader / QImage.fromData concurrently from QThreadPool
+    workers deadlocks the GIL against Qt's image-format mutex (white frozen
+    window while opening a RAW in a folder with thumbnails). Both cache
+    thumbnails and embedded previews must take the same lock.
+    """
+    import io
+    import threading
+
+    from rawviewer import cache
+
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), (40, 80, 120)).save(buf, "JPEG")
+    data = buf.getvalue()
+
+    class TrackingLock:
+        def __init__(self):
+            self._lock = threading.RLock()
+            self.entries = 0
+
+        def __enter__(self):
+            self._lock.acquire()
+            self.entries += 1
+            return self
+
+        def __exit__(self, *exc):
+            self._lock.release()
+
+    lock = TrackingLock()
+    monkeypatch = pytest.MonkeyPatch()
+    try:
+        monkeypatch.setattr(decoder, "QT_IMAGE_LOCK", lock)
+        monkeypatch.setattr(cache, "QT_IMAGE_LOCK", lock)
+        img = decoder._qimage_from_jpeg_bytes(data)  # noqa: SLF001
+        assert not img.isNull()
+        entry = tmp_path / "cached.jpg"
+        entry.write_bytes(data)
+        monkeypatch.setattr(cache, "_entry_path", lambda key: entry)
+        thumb = cache.load_thumb("dummy")
+        assert thumb is not None and not thumb.isNull()
+    finally:
+        monkeypatch.undo()
+
+    assert lock.entries == 2
+
+
 def test_no_network_code():
     """The app must be fully offline: no socket/HTTP usage anywhere."""
     src = Path(__file__).resolve().parents[1] / "src" / "rawviewer"

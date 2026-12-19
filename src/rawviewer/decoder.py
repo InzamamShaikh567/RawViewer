@@ -12,6 +12,7 @@ across threads via queued signals).
 from __future__ import annotations
 
 import io
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +35,14 @@ def _thumb_format(raw) -> object:
 Image.MAX_IMAGE_PIXELS = 500_000_000
 
 _RGB888 = QImage.Format.Format_RGB888
+
+# Qt's image readers probe the global image-format plugin registry, which takes
+# an internal QBasicMutex and may call back into Python (QIODevice virtuals).
+# PySide6 can hold the GIL during those calls, so two worker threads decoding
+# via QImageReader/QImage.fromData at once cause a lock-order deadlock
+# (GIL <-> Qt image-format mutex) that also freezes the GUI thread. Serialize
+# all Qt image-reader use behind this lock; LibRaw/Pillow work stays parallel.
+QT_IMAGE_LOCK = threading.RLock()
 
 
 class DecodeError(RuntimeError):
@@ -174,23 +183,24 @@ def _qimage_from_jpeg_bytes(data: bytes, max_long: int = 0) -> QImage:
     (``QImageReader.setScaledSize``) instead of decoding full size then
     resampling — much faster for large embedded previews.
     """
-    buf = QBuffer()
-    buf.setData(data)
-    buf.open(QIODevice.OpenModeFlag.ReadOnly)
-    reader = QImageReader(buf)
-    reader.setAutoTransform(True)
-    if max_long and max_long > 0:
-        size = reader.size()
-        if not size.isNull():
-            longest = max(size.width(), size.height())
-            if longest > max_long:
-                s = max_long / longest
-                reader.setScaledSize(
-                    QSize(
-                        max(1, round(size.width() * s)), max(1, round(size.height() * s))
+    with QT_IMAGE_LOCK:
+        buf = QBuffer()
+        buf.setData(data)
+        buf.open(QIODevice.OpenModeFlag.ReadOnly)
+        reader = QImageReader(buf)
+        reader.setAutoTransform(True)
+        if max_long and max_long > 0:
+            size = reader.size()
+            if not size.isNull():
+                longest = max(size.width(), size.height())
+                if longest > max_long:
+                    s = max_long / longest
+                    reader.setScaledSize(
+                        QSize(
+                            max(1, round(size.width() * s)), max(1, round(size.height() * s))
+                        )
                     )
-                )
-    img = reader.read()
+        img = reader.read()
     if img.isNull():
         raise DecodeError(reader.errorString() or "could not decode JPEG preview")
     return img
@@ -431,7 +441,8 @@ def make_thumbnail(path: str | Path, box: int = config.THUMB_BOX) -> tuple[bytes
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=84, optimize=True)
     data = buf.getvalue()
-    q = QImage.fromData(data)
+    with QT_IMAGE_LOCK:
+        q = QImage.fromData(data)
     if q.isNull():
         raise DecodeError("thumbnail decode failed")
     return data, q

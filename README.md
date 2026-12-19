@@ -47,7 +47,10 @@ a half-size LibRaw render.
   per photo for the session, and adjusted previews are cached so revisiting a
   photo is instant
 - **Preview source** (`Y`): switch between RAW-based preview (LibRaw render,
-  default) and the embedded JPEG preview for maximum speed
+  default) and the embedded JPEG preview for maximum speed. Files without an
+  embedded preview fall back to the half-size render; toggling source while a
+  full-resolution render is displayed leaves full-render mode so the selected
+  source becomes visible.
 - **Full render on demand** (`R`): upgrades the current preview to a
   full-resolution LibRaw render; remembered per photo for the session
 - **Export JPG** (`Ctrl+S`): save the preview (embedded JPEG or half-size

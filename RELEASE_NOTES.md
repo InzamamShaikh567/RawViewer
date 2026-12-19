@@ -26,11 +26,18 @@ Windows. **No activation, no trial timer, no accounts, no network code.**
   clipping warnings (`C`) with clipped-pixel percentages.
 - **Adjustments** (`E`): exposure, highlights, temperature, tint, shadows —
   applied live and to single-file export, with per-photo session memory.
-- **Preview source** (`Y`): RAW render ⇄ embedded JPEG preview.
+- **Preview source** (`Y`): RAW render ⇄ embedded JPEG preview. Files
+  without an embedded preview fall back to the half-size render; toggling
+  source while a full render is shown leaves full-render mode so the switch
+  is visible.
 - **Full render on demand** (`R`): upgrade the current preview to a
   full-resolution LibRaw render (remembered per photo for the session).
 - **Export JPG** (`Ctrl+S` / `Ctrl+Shift+S`): quality, max long edge, suffix,
   overwrite/auto-rename, cancellable batch progress.
+- **Fixed**: opening a DNG in a folder with cached thumbnails (especially with
+  the embedded preview source) could freeze the window with a white screen.
+  Concurrent Qt image-reader calls from worker threads are now serialized to
+  avoid a GIL/Qt mutex deadlock.
 
 ## Supported formats
 
@@ -55,7 +62,7 @@ Get-FileHash .\RawViewer-1.0.0-win64.zip -Algorithm SHA256
 Expected (`SHA256SUMS.txt`):
 
 ```
-5b7902da7247aab0767e0dbf05241de9d9f7bbf9754f34aa8bddbd88505c6f40  RawViewer-1.0.0-win64.zip
+831f0ce3c7737dd4e321999e07c124d5d192bd303977bae0b23a70afdec7365e  RawViewer-1.0.0-win64.zip
 ```
 
 ## Requirements
